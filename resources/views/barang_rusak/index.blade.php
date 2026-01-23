@@ -109,17 +109,19 @@
 
                                     {{-- Approve / Reject hanya jika status menunggu --}}
                                     @if ($rusak->status == 'menunggu')
-                                        <form action="{{ route('barangrusak.approve', $rusak->id) }}" method="POST"
-                                            class="d-inline">
-                                            @csrf
-                                            <button class="btn btn-success btn-sm">Setujui</button>
-                                        </form>
+                                        @if (Auth::user()->role === 'owner')
+                                            <form action="{{ route('barangrusak.approve', $rusak->id) }}" method="POST"
+                                                class="d-inline">
+                                                @csrf
+                                                <button class="btn btn-success btn-sm">Setujui</button>
+                                            </form>
 
-                                        <form action="{{ route('barangrusak.reject', $rusak->id) }}" method="POST"
-                                            class="d-inline">
-                                            @csrf
-                                            <button class="btn btn-warning btn-sm">Tolak</button>
-                                        </form>
+                                            <form action="{{ route('barangrusak.reject', $rusak->id) }}" method="POST"
+                                                class="d-inline">
+                                                @csrf
+                                                <button class="btn btn-warning btn-sm">Tolak</button>
+                                            </form>
+                                        @endif
                                     @endif
 
                                     {{-- Hapus --}}

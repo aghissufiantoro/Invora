@@ -21,6 +21,7 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ForgotPasswordController;
 use App\Http\Controllers\BarangRusakController;
 use App\Http\Controllers\Auth\CustomPasswordResetController;
+use App\Http\Controllers\InventoryApprovalController;
 
 /*
 |--------------------------------------------------------------------------
@@ -37,7 +38,6 @@ Route::get('/', fn() => redirect()->route('login'));
 Route::get('/login', [LoginController::class, 'showLoginForm'])->name('login');
 Route::post('/login', [LoginController::class, 'login']);
 Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
-
 
 // Form input email
 Route::get('password/forgot', [CustomPasswordResetController::class, 'showForgotForm'])
@@ -70,46 +70,63 @@ Route::post('password/resend-otp', [CustomPasswordResetController::class, 'resen
 //
 // 🏠 DASHBOARD
 //
-Route::get('/dashboard', fn() => redirect()->route('dashboard.index'))->name('dashboard');
-Route::get('/dashboard/index', [DashboardController::class, 'index'])->name('dashboard.index');
-Route::get('/dashboard/owner', [ProductController::class, 'dashboard'])->name('dashboard.owner');
+Route::middleware(['auth'])->group(function () {
+    Route::get('/dashboard', fn() => redirect()->route('dashboard.index'))->name('dashboard');
+    Route::get('/dashboard/index', [DashboardController::class, 'index'])->name('dashboard.index');
+    Route::get('/dashboard/owner', [ProductController::class, 'dashboard'])->name('dashboard.owner');
+});
 
 //
 // 📦 PRODUK & KATEGORI
 //
-Route::resource('product', ProductController::class);
-Route::post('/product/ajax', [ProductController::class, 'storeAjax'])->name('product.store.ajax');
+Route::middleware(['auth'])->group(function () {
+    Route::resource('product', ProductController::class);
+    Route::post('/product/ajax', [ProductController::class, 'storeAjax'])->name('product.store.ajax');
 
-Route::resource('kategori', KategoriController::class);
-Route::post('/kategori/ajax', [KategoriController::class, 'storeAjax'])->name('kategori.store.ajax');
-Route::post('/kategori/store-ajax', [KategoriController::class, 'storeAjax'])->name('kategori.storeAjax');
+    // Custom Routes untuk Inventory Management
+    Route::get('product-reorder-alert', [ProductController::class, 'reorderAlert'])->name('product.reorder-alert');
+    Route::post('product/{id}/adjust-stock', [ProductController::class, 'adjustStock'])->name('product.adjust-stock');
+    Route::post('product/recalculate-rop', [ProductController::class, 'recalculateAllROP'])->name('product.recalculate-rop');
+    Route::get('/product/{id}/auto-recommendation', [ProductController::class, 'getAutoRecommendation'])->name('product.auto-recommendation');
+    Route::post('/product/{id}/apply-auto-recommendation', [ProductController::class, 'applyAutoRecommendation'])->name('product.apply-auto-recommendation');
+    
+    // 🆕 KARYAWAN ONLY - Hitung SS & ROP (Request Approval)
+    Route::post('/product/auto-calculate-all', [ProductController::class, 'autoCalculateAll'])->name('product.auto-calculate-all');
 
-// Custom Routes untuk Inventory Management
-Route::get('product-reorder-alert', [ProductController::class, 'reorderAlert'])->name('product.reorder-alert');
-Route::post('product/{id}/adjust-stock', [ProductController::class, 'adjustStock'])->name('product.adjust-stock');
-Route::post('product/recalculate-rop', [ProductController::class, 'recalculateAllROP'])->name('product.recalculate-rop');
-Route::get('/product/{id}/auto-recommendation', [ProductController::class, 'getAutoRecommendation'])->name('product.auto-recommendation');
-Route::post('/product/{id}/apply-auto-recommendation', [ProductController::class, 'applyAutoRecommendation'])->name('product.apply-auto-recommendation');
-Route::post('/product/auto-calculate-all', [ProductController::class, 'autoCalculateAll'])->name('product.auto-calculate-all');
+    // Kategori
+    Route::resource('kategori', KategoriController::class);
+    Route::post('/kategori/ajax', [KategoriController::class, 'storeAjax'])->name('kategori.store.ajax');
+    Route::post('/kategori/store-ajax', [KategoriController::class, 'storeAjax'])->name('kategori.storeAjax');
+});
+
+//
+// ✅ INVENTORY APPROVAL (OWNER ONLY)
+//
+Route::middleware(['auth'])->prefix('inventory-approval')->name('inventory-approval.')->group(function () {
+    Route::get('/', [InventoryApprovalController::class, 'index'])->name('index');
+    Route::post('/{id}/approve', [InventoryApprovalController::class, 'approve'])->name('approve');
+    Route::post('/{id}/reject', [InventoryApprovalController::class, 'reject'])->name('reject');
+});
 
 //
 // 👥 KARYAWAN
 //
-Route::get('/karyawan/absensi', [KaryawanController::class, 'absensi'])->name('karyawan.absensi');
-Route::post('/karyawan/absensi', [KaryawanController::class, 'absensiStore'])->name('karyawan.absen.store');
-Route::get('karyawan/{id}/slip-gaji', [App\Http\Controllers\KaryawanController::class, 'slipGaji'])->name('karyawan.slipGaji');
-Route::get('/karyawan/{id}/slip', [KaryawanController::class, 'slipGaji'])
-    ->name('karyawan.slip');
+Route::middleware(['auth'])->group(function () {
+    Route::get('/karyawan/absensi', [KaryawanController::class, 'absensi'])->name('karyawan.absensi');
+    Route::post('/karyawan/absensi', [KaryawanController::class, 'absensiStore'])->name('karyawan.absen.store');
+    Route::get('karyawan/{id}/slip-gaji', [KaryawanController::class, 'slipGaji'])->name('karyawan.slipGaji');
+    Route::get('/karyawan/{id}/slip', [KaryawanController::class, 'slipGaji'])->name('karyawan.slip');
+    Route::get('/karyawan/{id}/slip-pdf', [KaryawanController::class, 'slipPdf'])->name('karyawan.slip.pdf');
+    Route::resource('karyawan', KaryawanController::class);
+});
 
-Route::get('/karyawan/{id}/slip-pdf', [KaryawanController::class, 'slipPdf'])
-    ->name('karyawan.slip.pdf');
-
-Route::resource('karyawan', KaryawanController::class);
-
-
-
+//
 // 🧾 ACCOUNT
-Route::resource('account', AccountController::class);
+//
+Route::middleware(['auth'])->group(function () {
+    Route::resource('account', AccountController::class);
+});
+
 //
 // 📊 LAPORAN
 //
@@ -122,27 +139,37 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/export-pdf', [LaporanStokController::class, 'exportPdf'])->name('export-pdf');
         Route::get('/export-excel', [LaporanStokController::class, 'exportExcel'])->name('export-excel');
     });
+
+    // 💰 Laporan Penjualan
+    Route::prefix('laporan_penjualan')->name('laporan_penjualan.')->group(function () {
+        Route::get('/penjualan', [LaporanPenjualanController::class, 'index'])->name('penjualan');
+        Route::get('/penjualan/pdf', [LaporanPenjualanController::class, 'exportPdf'])->name('penjualan.pdf');
+        Route::get('/penjualan/excel', [LaporanPenjualanController::class, 'exportExcel'])->name('penjualan.excel');
+    });
 });
 
-// 💰 Laporan Penjualan
-Route::prefix('laporan_penjualan')->group(function () {
-    Route::get('/penjualan', [LaporanPenjualanController::class, 'index'])->name('laporan_penjualan.penjualan');
-    Route::get('/penjualan/pdf', [LaporanPenjualanController::class, 'exportPdf'])->name('laporan_penjualan.penjualan.pdf');
-    Route::get('/penjualan/excel', [LaporanPenjualanController::class, 'exportExcel'])->name('laporan_penjualan.penjualan.excel');
-});
-
+//
 // 📅 KALENDER & EVENT
-Route::resource('kalender', EventController::class);
-Route::get('/kalender/notifikasi', [EventController::class, 'getNotifications'])->name('kalender.notifikasi');
+//
+Route::middleware(['auth'])->group(function () {
+    Route::resource('kalender', EventController::class);
+    Route::get('/kalender/notifikasi', [EventController::class, 'getNotifications'])->name('kalender.notifikasi');
+});
 
+//
 // 🔁 RETUR BARANG
-Route::get('/retur', [ReturController::class, 'index'])->name('retur.index');
-Route::post('/retur', [ReturController::class, 'store'])->name('retur.store');
-Route::post('/retur/{retur}/approve', [ReturController::class, 'approve'])->name('retur.approve');
-Route::post('/retur/{retur}/reject', [ReturController::class, 'reject'])->name('retur.reject');
+//
+Route::middleware(['auth'])->group(function () {
+    Route::get('/retur', [ReturController::class, 'index'])->name('retur.index');
+    Route::post('/retur', [ReturController::class, 'store'])->name('retur.store');
+    Route::post('/retur/{retur}/approve', [ReturController::class, 'approve'])->name('retur.approve');
+    Route::post('/retur/{retur}/reject', [ReturController::class, 'reject'])->name('retur.reject');
+});
 
-// 📊 Sales Visit Tracking
-Route::prefix('sales')->name('sales.')->group(function () {
+//
+// 📊 SALES VISIT TRACKING
+//
+Route::middleware(['auth'])->prefix('sales')->name('sales.')->group(function () {
     Route::get('/', [SalesController::class, 'index'])->name('index');
     Route::get('/create', [SalesController::class, 'create'])->name('create');
     Route::post('/', [SalesController::class, 'store'])->name('store');
@@ -170,16 +197,13 @@ Route::middleware(['auth'])->group(function () {
 
     // Transaction Management
     Route::post('/pos/cancel/{id}', [PosController::class, 'cancelTransaction'])->name('pos.cancel');
+    Route::post('/transaksi/masuk', [PosController::class, 'storeMasuk'])->name('transaksi.masuk');
 
     // History
     Route::get('/pos/history', [DetailPosController::class, 'history'])->name('pos.history');
     Route::get('/pos/detail/{id}', [DetailPosController::class, 'show'])->name('pos.detail');
-
-    // Detail dan Struk Transaksi
     Route::get('/receipt/{id}', [DetailPosController::class, 'show'])->name('pos.receipt');
     Route::get('/history', [DetailPosController::class, 'history'])->name('pos.history');
-
-    Route::post('/transaksi/masuk', [PosController::class, 'storeMasuk'])->name('transaksi.masuk');
     Route::get('/history_transaksi/index', [PosController::class, 'history'])->name('history_transaksi.history');
     Route::get('/history_transaksi', [HistoryTransaksiController::class, 'index'])->name('history_transaksi.index');
     Route::get('/history_transaksi/{id}', [HistoryTransaksiController::class, 'show'])->name('history_transaksi.show');
@@ -189,124 +213,104 @@ Route::middleware(['auth'])->group(function () {
 //
 // 📥 BARANG MASUK
 //
-Route::middleware(['auth'])->group(function () {
-    Route::get('/barang-masuk', [BarangMasukController::class, 'index'])->name('barang_masuk.index');
-    Route::get('/barang-masuk/create', [BarangMasukController::class, 'create'])->name('barang_masuk.create');
-    Route::post('/barang-masuk', [BarangMasukController::class, 'store'])->name('barang_masuk.store');
-    Route::get('/barang-masuk/{id}/edit', [BarangMasukController::class, 'edit'])->name('barang_masuk.edit');
-    Route::put('/barang-masuk/{id}', [BarangMasukController::class, 'update'])->name('barang_masuk.update');
+Route::middleware(['auth'])->prefix('barang-masuk')->name('barang_masuk.')->group(function () {
+    Route::get('/', [BarangMasukController::class, 'index'])->name('index');
+    Route::get('/create', [BarangMasukController::class, 'create'])->name('create');
+    Route::post('/', [BarangMasukController::class, 'store'])->name('store');
+    Route::get('/{id}/edit', [BarangMasukController::class, 'edit'])->name('edit');
+    Route::put('/{id}', [BarangMasukController::class, 'update'])->name('update');
+    Route::delete('/{id}', [BarangMasukController::class, 'destroy'])->name('destroy');
 
     // Route untuk verifikasi (owner only)
-    Route::post('/barang-masuk/{id}/verify', [BarangMasukController::class, 'verify'])->name('barang_masuk.verify');
+    Route::post('/{id}/verify', [BarangMasukController::class, 'verify'])->name('verify');
 
-    // Route untuk delete (owner only)
-    Route::delete('/barang-masuk/{id}', [BarangMasukController::class, 'destroy'])->name('barang_masuk.destroy');
-
-    // 🆕 Route BARU untuk update harga sebelum verifikasi (owner only)
-    Route::put('/barang-masuk/{id}/update-harga', [BarangMasukController::class, 'updateHarga'])->name('barang_masuk.update_harga');
+    // 🆕 Route untuk update harga sebelum verifikasi (owner only)
+    Route::put('/{id}/update-harga', [BarangMasukController::class, 'updateHarga'])->name('update_harga');
 });
-
 
 //
 // 🔔 NOTIFIKASI
 //
-Route::middleware(['auth'])->group(function () {
-    Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
-    Route::patch('/notifications/{id}/mark-read', [NotificationController::class, 'markAsRead'])->name('notifications.mark-read');
-    Route::post('/notifications/mark-all-read', [NotificationController::class, 'markAllAsRead'])->name('notifications.mark-all-read');
-    Route::delete('/notifications/{id}', [NotificationController::class, 'destroy'])->name('notifications.destroy');
-    Route::delete('/notifications/clear-read', [NotificationController::class, 'clearRead'])->name('notifications.clear-read');
-    Route::delete('/notifications/clear-all', [NotificationController::class, 'clearAll'])->name('notifications.clear-all');
-    Route::get('/notifications/unread-count', [NotificationController::class, 'getUnreadCount'])->name('notifications.unread-count');
-    Route::get('/notifications/recent', [NotificationController::class, 'getRecent'])->name('notifications.recent');
-    Route::post('/notifications/check-stock', [NotificationController::class, 'checkStock'])->name('notifications.check-stock');
+Route::middleware(['auth'])->prefix('notifications')->name('notifications.')->group(function () {
+    Route::get('/', [NotificationController::class, 'index'])->name('index');
+    Route::patch('/{id}/mark-read', [NotificationController::class, 'markAsRead'])->name('mark-read');
+    Route::post('/mark-all-read', [NotificationController::class, 'markAllAsRead'])->name('mark-all-read');
+    Route::delete('/{id}', [NotificationController::class, 'destroy'])->name('destroy');
+    Route::delete('/clear-read', [NotificationController::class, 'clearRead'])->name('clear-read');
+    Route::delete('/clear-all', [NotificationController::class, 'clearAll'])->name('clear-all');
+    Route::get('/unread-count', [NotificationController::class, 'getUnreadCount'])->name('unread-count');
+    Route::get('/recent', [NotificationController::class, 'getRecent'])->name('recent');
+    Route::post('/check-stock', [NotificationController::class, 'checkStock'])->name('check-stock');
 });
 
-// 
-// BARANG RUSAK
-// 
-// BARANG RUSAK
-Route::middleware(['auth'])->group(function () {
-
-    Route::get('/barang-rusak', [BarangRusakController::class, 'index'])->name('barangrusak.index');
-
-    Route::post('/barang-rusak', [BarangRusakController::class, 'store'])->name('barangrusak.store');
-
-    Route::post('/barang-rusak/{id}/approve', [BarangRusakController::class, 'approve'])->name('barangrusak.approve');
-
-    Route::post('/barang-rusak/{id}/reject', [BarangRusakController::class, 'reject'])->name('barangrusak.reject');
-
-    Route::delete('/barang-rusak/{id}', [BarangRusakController::class, 'destroy'])->name('barangrusak.destroy');
-
+//
+// 🗑️ BARANG RUSAK
+//
+Route::middleware(['auth'])->prefix('barang-rusak')->name('barangrusak.')->group(function () {
+    Route::get('/', [BarangRusakController::class, 'index'])->name('index');
+    Route::post('/', [BarangRusakController::class, 'store'])->name('store');
+    Route::post('/{id}/approve', [BarangRusakController::class, 'approve'])->name('approve');
+    Route::post('/{id}/reject', [BarangRusakController::class, 'reject'])->name('reject');
+    Route::delete('/{id}', [BarangRusakController::class, 'destroy'])->name('destroy');
 });
 
-
+//
 // 📦 PURCHASE ORDER
 //
-Route::middleware(['auth'])->group(function () {
-    Route::prefix('purchase-order')->name('purchase-order.')->group(function () {
-        Route::get('/', [PurchaseOrderController::class, 'index'])->name('index');
-        Route::get('/create', [PurchaseOrderController::class, 'create'])->name('create');
-        Route::post('/', [PurchaseOrderController::class, 'store'])->name('store');
-        Route::patch('/{id}/complete', [PurchaseOrderController::class, 'markAsCompleted'])
-            ->name('complete');
-        Route::get('/{purchaseOrder}', [PurchaseOrderController::class, 'show'])->name('show');
-        Route::get('/{purchaseOrder}/pdf', [PurchaseOrderController::class, 'downloadPDF'])->name('pdf');
-        Route::resource('purchase-order', PurchaseOrderController::class);
+Route::middleware(['auth'])->prefix('purchase-order')->name('purchase-order.')->group(function () {
+    Route::get('/', [PurchaseOrderController::class, 'index'])->name('index');
+    Route::get('/create', [PurchaseOrderController::class, 'create'])->name('create');
+    Route::post('/', [PurchaseOrderController::class, 'store'])->name('store');
+    Route::get('/{purchaseOrder}', [PurchaseOrderController::class, 'show'])->name('show');
+    Route::get('/{purchaseOrder}/pdf', [PurchaseOrderController::class, 'downloadPDF'])->name('pdf');
+    Route::patch('/{id}/complete', [PurchaseOrderController::class, 'markAsCompleted'])->name('complete');
 
-        // Route untuk penerimaan barang
-        Route::get('/{id}/receive', [PurchaseOrderController::class, 'receive'])
-            ->name('receive');
+    // Route untuk penerimaan barang
+    Route::get('/{id}/receive', [PurchaseOrderController::class, 'receive'])->name('receive');
+    Route::post('/{id}/process-receive', [PurchaseOrderController::class, 'processReceive'])->name('process-receive');
 
-
-        Route::post('/{id}/process-receive', [PurchaseOrderController::class, 'processReceive'])
-            ->name('process-receive');
-
-        Route::get('purchase-order/{purchaseOrder}/download-pdf', [PurchaseOrderController::class, 'downloadPDF'])
-            ->name('download-pdf');
-
-        // Backward compatibility
-        Route::patch('purchase-order/{id}/complete', [PurchaseOrderController::class, 'markAsCompleted'])
-            ->name('complete');
-    });
-
-    Route::get('/debug-detail-pos', function () {
-        try {
-            // 1. Cek apakah tabel exists
-            $tables = DB::select("SHOW TABLES LIKE '%pos%'");
-
-            // 2. Cek struktur tabel detail_pos
-            $structure = DB::select('DESCRIBE detail_pos');
-
-            // 3. Cek total data
-            $count = DB::table('detail_pos')->count();
-
-            // 4. Ambil 3 sample data
-            $samples = DB::table('detail_pos')->limit(3)->get();
-
-            // 5. Cek relasi ke products
-            $withProducts = DB::table('detail_pos')
-                ->join('products', 'detail_pos.product_id', '=', 'products.id')
-                ->select('detail_pos.*', 'products.nama as product_name')
-                ->limit(3)
-                ->get();
-
-            return response()->json([
-                'status' => 'success',
-                'tables_found' => $tables,
-                'table_structure' => $structure,
-                'total_records' => $count,
-                'sample_data' => $samples,
-                'with_products' => $withProducts,
-            ], 200, [], JSON_PRETTY_PRINT);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'status' => 'error',
-                'message' => $e->getMessage(),
-                'trace' => $e->getTraceAsString()
-            ], 500, [], JSON_PRETTY_PRINT);
-        }
-    });
+    // Download PDF
+    Route::get('/{purchaseOrder}/download-pdf', [PurchaseOrderController::class, 'downloadPDF'])->name('download-pdf');
 });
 
+//
+// 🐛 DEBUG ROUTE (Development Only - Remove in Production)
+//
+Route::get('/debug-detail-pos', function () {
+    try {
+        // 1. Cek apakah tabel exists
+        $tables = DB::select("SHOW TABLES LIKE '%pos%'");
+
+        // 2. Cek struktur tabel detail_pos
+        $structure = DB::select('DESCRIBE detail_pos');
+
+        // 3. Cek total data
+        $count = DB::table('detail_pos')->count();
+
+        // 4. Ambil 3 sample data
+        $samples = DB::table('detail_pos')->limit(3)->get();
+
+        // 5. Cek relasi ke products
+        $withProducts = DB::table('detail_pos')
+            ->join('products', 'detail_pos.product_id', '=', 'products.id')
+            ->select('detail_pos.*', 'products.nama as product_name')
+            ->limit(3)
+            ->get();
+
+        return response()->json([
+            'status' => 'success',
+            'tables_found' => $tables,
+            'table_structure' => $structure,
+            'total_records' => $count,
+            'sample_data' => $samples,
+            'with_products' => $withProducts,
+        ], 200, [], JSON_PRETTY_PRINT);
+
+    } catch (\Exception $e) {
+        return response()->json([
+            'status' => 'error',
+            'message' => $e->getMessage(),
+            'trace' => $e->getTraceAsString()
+        ], 500, [], JSON_PRETTY_PRINT);
+    }
+});

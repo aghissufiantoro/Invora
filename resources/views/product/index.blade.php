@@ -70,15 +70,70 @@
                     </div>
                 </div>
             </div>
-            <div class="col-md-2">
-                <div class="card border-0 shadow-sm bg-primary text-white">
-                    <div class="card-body">
-                        <h6 class="mb-2">Total Pendapatan</h6>
-                        <h5 class="mb-0">Rp {{ number_format($stats['total_value'], 0, ',', '.') }}</h5>
+            @if (Auth::user()->role === 'owner')
+                <div class="col-md-2">
+                    <div class="card border-0 shadow-sm bg-primary text-white">
+                        <div class="card-body">
+                            <h6 class="mb-2">Total Pendapatan</h6>
+                            <h5 class="mb-0">Rp {{ number_format($stats['total_value'], 0, ',', '.') }}</h5>
+                        </div>
+                    </div>
+                </div>
+            @endif
+        </div>
+
+        {{-- 🆕 Control Panel SS & ROP (Di atas tabel, bukan di dalam tabel) --}}
+        @if (auth()->user()->role === 'karyawan')
+            <div class="card shadow-sm border-0 mb-3 bg-light">
+                <div class="card-body">
+                    <div class="row align-items-center">
+                        <div class="col-md-8">
+                            <h6 class="mb-0">
+                                <i class="bi bi-calculator"></i> Perhitungan Safety Stock & Reorder Point
+                            </h6>
+                            <small class="text-muted">Hitung otomatis berdasarkan data penjualan historis</small>
+                        </div>
+                        <div class="col-md-4 text-end">
+                            <form action="{{ route('product.auto-calculate-all') }}" method="POST" class="d-inline">
+                                @csrf
+                                <button type="submit" class="btn btn-primary btn-sm">
+                                    <i class="bi bi-calculator"></i> Hitung Semua SS & ROP
+                                </button>
+                            </form>
+                        </div>
                     </div>
                 </div>
             </div>
-        </div>
+        @endif
+
+        @if (auth()->user()->role === 'owner')
+            <div class="card shadow-sm border-0 mb-3 bg-warning bg-opacity-10 border-warning">
+                <div class="card-body">
+                    <div class="row align-items-center">
+                        <div class="col-md-8">
+                            <h6 class="mb-0">
+                                <i class="bi bi-clipboard-check"></i> Persetujuan Perhitungan
+                            </h6>
+                            <small class="text-muted">Tinjau dan setujui perhitungan SS & ROP dari karyawan</small>
+                        </div>
+                        <div class="col-md-4 text-end">
+                            <a href="{{ route('inventory-approval.index') }}" class="btn btn-warning btn-sm">
+                                <i class="bi bi-bell"></i> Lihat Request
+                                @php
+                                    $pendingCount = App\Models\InventoryCalculationRequest::where(
+                                        'status',
+                                        'pending',
+                                    )->count();
+                                @endphp
+                                @if ($pendingCount > 0)
+                                    <span class="badge bg-danger">{{ $pendingCount }}</span>
+                                @endif
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        @endif
 
         {{-- Main Card --}}
         <div class="card shadow-sm border-0">
@@ -94,14 +149,6 @@
                                 <span class="badge bg-danger">{{ $stats['reorder'] + $stats['critical'] }}</span>
                             @endif
                         </a>
-                        {{-- Di bagian header card, sebelum tombol Tambah Product --}}
-                        <form action="{{ route('product.auto-calculate-all') }}" method="POST" class="d-inline"
-                            onsubmit="return confirm('Hitung ulang Safety Stock dan ROP semua produk?')">
-                            @csrf
-                            <button type="submit" class="btn btn-success btn-sm me-2">
-                                <i class="bi bi-robot"></i> Auto-Calculate Semua
-                            </button>
-                        </form>
                         <a href="{{ route('product.create') }}" class="btn btn-primary btn-sm">
                             <i class="bi bi-plus-circle"></i> Tambah produk
                         </a>
@@ -155,14 +202,14 @@
                         <thead class="table-light">
                             <tr>
                                 <th>No</th>
-                                {{-- <th>Kode</th> --}}
                                 <th>Nama Product</th>
                                 <th>Kategori</th>
                                 <th>Harga</th>
                                 <th class="text-center">Stok</th>
                                 <th class="text-center">Safety Stock</th>
                                 <th class="text-center">ROP</th>
-                                <th class="text-center">Status</th>
+                                <th class="text-center">Status Stok</th>
+                                <th class="text-center">Status SS & ROP</th>
                                 <th class="text-center">Aksi</th>
                             </tr>
                         </thead>
@@ -171,28 +218,22 @@
                                 <tr
                                     class="{{ $product->stock_status == 'critical' ? 'table-danger' : ($product->stock_status == 'reorder' ? 'table-warning' : '') }}">
                                     <td>{{ $index + 1 }}</td>
-                                    {{-- <td>
-                                        <code>{{ $product->kode_product ?? '-' }}</code>
-                                    </td> --}}
                                     <td>
                                         <div class="d-flex align-items-start">
                                             <div class="flex-grow-1">
                                                 <strong>{{ $product->nama }}</strong>
-                                                {{-- @if ($product->kode_product)
-                                                    <br><small
-                                                        class="text-muted"><code>{{ $product->kode_product }}</code></small>
-                                                @endif --}}
                                                 @if ($product->needsReorder())
                                                     <br><small class="text-danger">⚠️ Perlu Reorder!</small>
                                                 @endif
                                             </div>
+                                        </div>
                                     </td>
                                     <td>{{ $product->kategori->nama ?? '-' }}</td>
-                                    <td>Rp {{ number_format($product->harga, 0, ',', '.') }}
-                                        {{-- 🆕 Icon Alert di samping nama --}}
+                                    <td>
+                                        Rp {{ number_format($product->harga, 0, ',', '.') }}
                                         @if ($product->harga_beli > 0 && $product->harga <= $product->harga_beli)
                                             <span class="ms-2" data-bs-toggle="tooltip" data-bs-placement="top"
-                                                title="Harga jual (Rp{{ number_format($product->harga, 0, ',', '.') }}) lebih rendah dari harga beli (Rp{{ number_format($product->harga_beli, 0, ',', '.') }})">
+                                                title="Harga jual lebih rendah dari harga beli">
                                                 <i class="bi bi-exclamation-triangle-fill text-danger fs-5"></i>
                                             </span>
                                         @endif
@@ -210,6 +251,13 @@
                                         <span class="badge bg-dark">{{ $product->rop }}</span>
                                     </td>
                                     <td class="text-center">{!! $product->status_badge !!}</td>
+                                    <td class="text-center">
+                                        @if ($product->pendingCalculation)
+                                            <span class="badge bg-warning">Belum Diapprove</span>
+                                        @else
+                                            <span class="badge bg-success">Aktif</span>
+                                        @endif
+                                    </td>
                                     <td class="text-center">
                                         <div class="btn-group btn-group-sm" role="group">
                                             <a href="{{ route('product.show', $product->id) }}" class="btn btn-info"

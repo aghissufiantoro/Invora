@@ -212,4 +212,21 @@ class Product extends Model
     {
         return $query->where('stock_status', 'critical');
     }
+
+    public function calculationRequests()
+    {
+        return $this->hasMany(InventoryCalculationRequest::class);
+    }
+
+    public function pendingCalculation()
+    {
+        return $this->hasOne(InventoryCalculationRequest::class)
+            ->where('status', 'pending');
+    }
+
+    public function hasPendingCalculation()
+    {
+        return $this->pendingCalculation()->exists();
+    }
+
 }

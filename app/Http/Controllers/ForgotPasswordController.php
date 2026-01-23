@@ -85,26 +85,32 @@ class ForgotPasswordController extends Controller
             'password.min' => 'Password minimal 8 karakter'
         ]);
 
-        // Cari user dengan token dan email yang cocok
+        // Cek token & email
         $user = User::where('email', $request->email)
             ->where('reset_token', $request->token)
             ->first();
 
         if (!$user) {
-            return back()->withInput()->with('error', 'Token atau email tidak valid!');
+            return back()->with('error', 'Token atau email tidak valid!');
         }
 
-        // Cek apakah token sudah expired
+        // Cek expired
         if (Carbon::now()->greaterThan($user->reset_token_expires_at)) {
-            return back()->withInput()->with('error', 'Token sudah kadaluarsa! Silakan request ulang.');
+            return back()->with('error', 'Token sudah kadaluarsa!');
         }
 
-        // Update password dan hapus token
-        $user->update([
-            'password' => Hash::make($request->password),
-            'reset_token' => null,
-            'reset_token_expires_at' => null
-        ]);
+        // 🔥 Cek password lama vs baru (AMBIL ASLI DARI DB)
+        if (Hash::check($request->password, $user->getOriginal('password'))) {
+            return back()
+                ->withInput()
+                ->with('error', 'Password baru tidak boleh sama dengan password lama.');
+        }
+
+        // Update password (cast hashed otomatis jalan)
+        $user->password = $request->password;
+        $user->reset_token = null;
+        $user->reset_token_expires_at = null;
+        $user->save();
 
         return redirect()->route('login')->with('success', 'Password berhasil direset! Silakan login.');
     }

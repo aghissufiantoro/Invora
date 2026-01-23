@@ -342,11 +342,11 @@
         <a href="{{ route('dashboard.index') }}" class="{{ request()->is('dashboard*') ? 'active' : '' }}">
             <i class="bi bi-house"></i> Dashboard
         </a>
+        <h6>Manajemen Produk</h6>
+        <a href="{{ route('product.index') }}" class="{{ request()->is('product*') ? 'active' : '' }}">
+            <i class="bi bi-box"></i> Produk
+        </a>
         @if (Auth::user()->role === 'owner')
-            <h6>Manajemen Produk</h6>
-            <a href="{{ route('product.index') }}" class="{{ request()->is('product*') ? 'active' : '' }}">
-                <i class="bi bi-box"></i> Produk
-            </a>
             <a href="{{ route('kategori.index') }}" class="{{ request()->is('kategori*') ? 'active' : '' }}">
                 <i class="bi bi-tags"></i> Kategori
             </a>
