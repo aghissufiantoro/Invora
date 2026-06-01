@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\TokoController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\ProductController;
@@ -22,6 +23,14 @@ use App\Http\Controllers\ForgotPasswordController;
 use App\Http\Controllers\BarangRusakController;
 use App\Http\Controllers\Auth\CustomPasswordResetController;
 use App\Http\Controllers\InventoryApprovalController;
+use App\Http\Controllers\Pembeli\KeranjangController;
+use App\Http\Controllers\Pembeli\PesananController;
+use App\Http\Controllers\Pembeli\AlamatController;
+use App\Http\Controllers\Admin\PesananAdminController;
+use App\Http\Controllers\Admin\NotifikasiController;
+use App\Http\Controllers\PaymentController;
+use App\Http\Controllers\Auth\RegisterController;
+
 
 /*
 |--------------------------------------------------------------------------
@@ -32,9 +41,20 @@ use App\Http\Controllers\InventoryApprovalController;
 */
 
 //
+// Landing Page
+//
+Route::get('/', function () {
+    return view('landing_page/index');
+})->name('landing_page');
+
+// Route::get('landing_page', [RegisterController::class, 'index'])->name('index');
+// Route::get('/', [TokoController::class, 'index'])
+//     ->name('landing_page.index');
+
+//
 // 🔐 AUTH & LOGIN
 //
-Route::get('/', fn() => redirect()->route('login'));
+// Route::get('/', fn() => redirect()->route('login'));
 Route::get('/login', [LoginController::class, 'showLoginForm'])->name('login');
 Route::post('/login', [LoginController::class, 'login']);
 Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
@@ -67,6 +87,13 @@ Route::post('password/reset', [CustomPasswordResetController::class, 'resetPassw
 Route::post('password/resend-otp', [CustomPasswordResetController::class, 'resendOTP'])
     ->name('password.resend.otp');
 
+// Halaman form register
+Route::get('/register', [RegisterController::class, 'showForm'])
+    ->name('register');
+
+// Proses register
+Route::post('/register', [RegisterController::class, 'register']);
+
 //
 // 🏠 DASHBOARD
 //
@@ -75,6 +102,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/dashboard/index', [DashboardController::class, 'index'])->name('dashboard.index');
     Route::get('/dashboard/owner', [ProductController::class, 'dashboard'])->name('dashboard.owner');
 });
+
 
 //
 // 📦 PRODUK & KATEGORI
@@ -89,7 +117,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('product/recalculate-rop', [ProductController::class, 'recalculateAllROP'])->name('product.recalculate-rop');
     Route::get('/product/{id}/auto-recommendation', [ProductController::class, 'getAutoRecommendation'])->name('product.auto-recommendation');
     Route::post('/product/{id}/apply-auto-recommendation', [ProductController::class, 'applyAutoRecommendation'])->name('product.apply-auto-recommendation');
-    
+
     // 🆕 KARYAWAN ONLY - Hitung SS & ROP (Request Approval)
     Route::post('/product/auto-calculate-all', [ProductController::class, 'autoCalculateAll'])->name('product.auto-calculate-all');
 
@@ -272,6 +300,72 @@ Route::middleware(['auth'])->prefix('purchase-order')->name('purchase-order.')->
     // Download PDF
     Route::get('/{purchaseOrder}/download-pdf', [PurchaseOrderController::class, 'downloadPDF'])->name('download-pdf');
 });
+
+// ─── Publik: Toko / Katalog Produk ───────────────────────────────────────────
+Route::get('/', [TokoController::class, 'index'])->name('toko.index');
+Route::get('/produk/{id}', [TokoController::class, 'show'])->name('toko.show');
+
+// ─── Pembeli (harus login, role: pembeli) ────────────────────────────────────
+Route::middleware(['auth', 'role:pembeli'])->prefix('pembeli')->name('pembeli.')->group(function () {
+
+    // Keranjang
+    Route::get('keranjang', [KeranjangController::class, 'index'])->name('keranjang');
+    Route::post('keranjang/tambah', [KeranjangController::class, 'tambah'])->name('keranjang.tambah');
+    Route::patch('keranjang/{keranjang}', [KeranjangController::class, 'update'])->name('keranjang.update');
+    Route::delete('keranjang/{keranjang}', [KeranjangController::class, 'hapus'])->name('keranjang.hapus');
+
+    // Checkout & Pesanan
+    Route::get('checkout', [PesananController::class, 'checkout'])->name('checkout');
+    Route::post('checkout', [PesananController::class, 'prosesCheckout'])->name('checkout.proses');
+    Route::get('pesanan', [PesananController::class, 'index'])->name('pesanan.index');
+    Route::get('pesanan/{pesanan}', [PesananController::class, 'show'])->name('pesanan.show');
+    Route::post('pesanan/{pesanan}/batalkan', [PesananController::class, 'batalkan'])->name('pesanan.batalkan');
+
+    // Alamat Pengiriman
+    Route::get('alamat', [AlamatController::class, 'index'])->name('alamat.index');
+    Route::post('alamat', [AlamatController::class, 'store'])->name('alamat.store');
+    Route::put('alamat/{alamat}', [AlamatController::class, 'update'])->name('alamat.update');
+    Route::delete('alamat/{alamat}', [AlamatController::class, 'destroy'])->name('alamat.destroy');
+});
+
+// ─── Admin: Owner & Karyawan ─────────────────────────────────────────────────
+Route::middleware(['auth', 'role:owner,karyawan'])->prefix('admin')->name('admin.')->group(function () {
+
+    // Kelola Pesanan Online
+    Route::get('pesanan', [PesananAdminController::class, 'index'])->name('pesanan.index');
+    Route::get('pesanan/{pesanan}', [PesananAdminController::class, 'show'])->name('pesanan.show');
+    Route::post('pesanan/{pesanan}/konfirmasi', [PesananAdminController::class, 'konfirmasi'])->name('pesanan.konfirmasi');
+    Route::post('pesanan/{pesanan}/konfirmasi-bayar', [PesananAdminController::class, 'konfirmasiBayar'])->name('pesanan.konfirmasiBayar');
+    Route::post('pesanan/{pesanan}/kirim', [PesananAdminController::class, 'kirim'])->name('pesanan.kirim');
+    Route::post('pesanan/{pesanan}/selesai', [PesananAdminController::class, 'selesai'])->name('pesanan.selesai');
+    Route::post('pesanan/{pesanan}/batalkan', [PesananAdminController::class, 'batalkan'])->name('pesanan.batalkan');
+
+    // Notifikasi
+    // Route::get('notifikasi', [NotifikasiController::class, 'index'])->name('notifikasi.index');
+    // Route::post('notifikasi/{id}/read', [NotifikasiController::class, 'markAsRead'])->name('notifikasi.read');
+    // Route::post('notifikasi/read-all', [NotifikasiController::class, 'markAllAsRead'])->name('notifikasi.markAllRead');
+    // Route::delete('notifikasi/{id}', [NotifikasiController::class, 'destroy'])->name('notifikasi.destroy');
+});
+
+// ─── Payment Gateway Callback (tidak perlu auth / CSRF) ─────────────────────
+Route::prefix('payment')->name('payment.')->group(function () {
+
+    // Midtrans
+    // Route::post('midtrans/callback', [PaymentController::class, 'midtransCallback'])
+    //     ->name('midtrans.callback')
+    //     ->withoutMiddleware([\App\Http\Middleware\VerifyCsrfToken::class]);
+
+    Route::post('/payment/process', [PaymentController::class, 'process'])
+        ->name('payment.process');
+
+    // Redirect setelah bayar
+    Route::get('success/{pesanan}', [PaymentController::class, 'success'])->name('success');
+    Route::get('failed/{pesanan}', [PaymentController::class, 'failed'])->name('failed');
+    Route::get('pending/{pesanan}', [PaymentController::class, 'pending'])->name('pending');
+    Route::post('/payment/manual/{pesanan}', [PaymentController::class, 'manualPay'])
+        ->name('payment.manual');
+});
+
 
 //
 // 🐛 DEBUG ROUTE (Development Only - Remove in Production)
