@@ -121,7 +121,42 @@ class PaymentController extends Controller
 
         return response()->json(['message' => 'OK']);
     }
+    public function manualPay(Pesanan $pesanan)
+    {
+        // Hindari bayar dua kali
+        if ($pesanan->status_bayar === 'sudah_bayar') {
+            return back()->with('info', 'Pesanan sudah dibayar.');
+        }
 
+        // Update status pembayaran
+        $pesanan->update([
+            'status_bayar' => 'sudah_bayar',
+            'dibayar_pada' => now(),
+            'payment_ref' => 'MANUAL-' . time(),
+            'status' => 'dibayar',
+        ]);
+
+        // Simpan riwayat status
+        $pesanan->riwayatStatus()->create([
+            'diubah_oleh' => auth()->id(),
+            'status_lama' => 'menunggu_pembayaran',
+            'status_baru' => 'dibayar',
+            'keterangan' => 'Pembayaran manual (development mode)',
+        ]);
+
+        // Notifikasi admin
+        $admins = \App\Models\User::whereIn('role', ['owner', 'karyawan'])->get();
+
+        foreach ($admins as $admin) {
+            $admin->notify(
+                new \App\Notifications\PesananBaruNotification($pesanan)
+            );
+        }
+
+        return redirect()
+            ->route('pembeli.pesanan.show', $pesanan)
+            ->with('success', 'Pembayaran berhasil!');
+    }
     private function konfirmasiPembayaran(Pesanan $pesanan, array $payload): void
     {
         if ($pesanan->status_bayar === 'sudah_bayar')
